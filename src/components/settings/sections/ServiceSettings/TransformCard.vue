@@ -381,9 +381,6 @@
                                     <option value="std">
                                         {{ t('settings.transformRuleStd') }}
                                     </option>
-                                    <option value="std_no_auto">
-                                        {{ t('settings.transformRuleStdNoAuto') }}
-                                    </option>
                                     <option value="full">
                                         {{ t('settings.transformRuleFull') }}
                                     </option>

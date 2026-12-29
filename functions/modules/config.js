@@ -20,7 +20,6 @@ export const DEFAULT_SETTINGS = {
     FileName: 'MiSub',
     mytoken: 'auto',
     profileToken: 'profiles',
-    publicDomain: '',
     transformConfigMode: 'builtin',
     transformConfig: '',
     ruleLevel: 'std',
