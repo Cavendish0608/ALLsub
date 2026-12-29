@@ -79,60 +79,36 @@ export const AI_DOMAIN_RULE_LINES = AI_SERVICE_RULES.flatMap((service) =>
 const AI_AUTO_GROUP = '🤖 AI 自动';
 const AI_FALLBACK_GROUP = '🤖 AI 故障转移';
 
-function dnsProxyGroup(proxyNames, { autoTest = true } = {}) {
+function dnsProxyGroup(proxyNames) {
     return {
         name: DNS_PROXY_GROUP,
-        type: autoTest ? 'url-test' : 'select',
+        type: 'url-test',
         proxies: proxyNames.length > 0 ? proxyNames : ['REJECT'],
         hidden: true,
-        ...(autoTest
-            ? {
-                  options: {
-                      url: 'http://www.gstatic.com/generate_204',
-                      interval: 300,
-                      tolerance: 50,
-                  },
-              }
-            : {}),
+        options: { url: 'http://www.gstatic.com/generate_204', interval: 300, tolerance: 50 },
     };
 }
 
-function aiPolicyGroups(proxyNames, regionNames, { relay = false, autoTest = true } = {}) {
+function aiPolicyGroups(proxyNames, regionNames, { relay = false } = {}) {
     const nodeCandidates = proxyNames.length > 0 ? proxyNames : ['REJECT'];
-    const candidates = [
-        ...(autoTest ? [AI_AUTO_GROUP, AI_FALLBACK_GROUP] : []),
-        ...regionNames,
-        MANUAL_SELECT_GROUP,
-    ];
+    const candidates = [AI_AUTO_GROUP, AI_FALLBACK_GROUP, ...regionNames, MANUAL_SELECT_GROUP];
     if (relay) candidates.push('🔗 链式代理', '🚀 常用节点');
 
     return [
-        ...(autoTest
-            ? [
-                  {
-                      name: AI_AUTO_GROUP,
-                      type: 'url-test',
-                      proxies: nodeCandidates,
-                      hidden: true,
-                      options: {
-                          url: 'http://www.gstatic.com/generate_204',
-                          interval: 300,
-                          tolerance: 50,
-                      },
-                  },
-                  {
-                      name: AI_FALLBACK_GROUP,
-                      type: 'fallback',
-                      proxies: nodeCandidates,
-                      hidden: true,
-                      options: {
-                          url: 'http://www.gstatic.com/generate_204',
-                          interval: 300,
-                          tolerance: 50,
-                      },
-                  },
-              ]
-            : []),
+        {
+            name: AI_AUTO_GROUP,
+            type: 'url-test',
+            proxies: nodeCandidates,
+            hidden: true,
+            options: { url: 'http://www.gstatic.com/generate_204', interval: 300, tolerance: 50 },
+        },
+        {
+            name: AI_FALLBACK_GROUP,
+            type: 'fallback',
+            proxies: nodeCandidates,
+            hidden: true,
+            options: { url: 'http://www.gstatic.com/generate_204', interval: 300, tolerance: 50 },
+        },
         { name: '🤖 智能 AI', type: 'select', proxies: candidates },
         ...AI_SERVICE_RULES.map((service) => ({
             name: `🤖 ${service.name}`,
@@ -211,7 +187,7 @@ export function pruneProxyGroups(proxyGroups, proxies) {
 /**
  * 内部辅助：生成地区相关的策略组定义
  */
-function _generateRegionGroups(proxies, options = {}, { autoTest = true } = {}) {
+function _generateRegionGroups(proxies, options = {}) {
     const regions = generateRegionData(proxies, options);
     const regionSelectGroups = []; // 地区选择组（顶级按钮）
     const regionSupportGroups = []; // 地区辅助组（隐藏/末尾）
@@ -226,23 +202,17 @@ function _generateRegionGroups(proxies, options = {}, { autoTest = true } = {}) 
         regionSelectGroups.push({
             name: r.name,
             type: 'select',
-            proxies: autoTest ? [autoGroupName, ...r.tags] : r.tags,
+            proxies: [autoGroupName, ...r.tags],
         });
 
-        if (autoTest) {
-            // [地区辅助测速组]
-            regionSupportGroups.push({
-                name: autoGroupName,
-                type: 'url-test',
-                proxies: r.tags,
-                hidden: true,
-                options: {
-                    url: 'http://www.gstatic.com/generate_204',
-                    interval: 300,
-                    tolerance: 50,
-                },
-            });
-        }
+        // [地区辅助测速组]
+        regionSupportGroups.push({
+            name: autoGroupName,
+            type: 'url-test',
+            proxies: r.tags,
+            hidden: true,
+            options: { url: 'http://www.gstatic.com/generate_204', interval: 300, tolerance: 50 },
+        });
     });
 
     return { regionSelectGroups, regionSupportGroups, regionNames };
@@ -270,10 +240,67 @@ export const POLICY_GROUPS = {
     },
     // 标准配置：全能型
     STD: (proxies, options = {}) => {
-        return standardPolicyGroups(proxies, options);
-    },
-    STD_NO_AUTO: (proxies, options = {}) => {
-        return standardPolicyGroups(proxies, options, { autoTest: false });
+        const proxyNames = proxies.map((p) => p.tag || p.name);
+        const { regionSelectGroups, regionSupportGroups, regionNames } = _generateRegionGroups(
+            proxies,
+            options
+        );
+
+        return [
+            dnsProxyGroup(proxyNames),
+            {
+                name: DEFAULT_SELECT_GROUP,
+                type: 'select',
+                proxies: [
+                    AUTO_SELECT_GROUP,
+                    FALLBACK_GROUP,
+                    MANUAL_SELECT_GROUP,
+                    ...regionNames,
+                    'DIRECT',
+                ],
+            },
+            { name: AUTO_SELECT_GROUP, type: 'url-test', proxies: proxyNames },
+            { name: FALLBACK_GROUP, type: 'fallback', proxies: proxyNames },
+            { name: MANUAL_SELECT_GROUP, type: 'select', proxies: proxyNames },
+            ...regionSelectGroups,
+            ...aiPolicyGroups(proxyNames, regionNames),
+            { name: '🎬 视频广告', type: 'select', proxies: ['REJECT', 'DIRECT'] },
+            {
+                name: '🎥 流媒体',
+                type: 'select',
+                proxies: [
+                    '🇸🇬 狮城节点',
+                    '🇭🇰 香港节点',
+                    '🇹🇼 台湾节点',
+                    '🇯🇵 日本节点',
+                    AUTO_SELECT_GROUP,
+                    MANUAL_SELECT_GROUP,
+                    'DIRECT',
+                ],
+            },
+            {
+                name: '🍎 Apple',
+                type: 'select',
+                proxies: ['DIRECT', AUTO_SELECT_GROUP, MANUAL_SELECT_GROUP],
+            },
+            {
+                name: 'Ⓜ️ Microsoft',
+                type: 'select',
+                proxies: ['DIRECT', AUTO_SELECT_GROUP, MANUAL_SELECT_GROUP],
+            },
+            {
+                name: '📲 Telegram',
+                type: 'select',
+                proxies: [
+                    AUTO_SELECT_GROUP,
+                    '🇸🇬 狮城节点',
+                    '🇭🇰 香港节点',
+                    MANUAL_SELECT_GROUP,
+                    'DIRECT',
+                ],
+            },
+            ...regionSupportGroups,
+        ];
     },
     // 完整配置：细化分类
     FULL: (proxies, options = {}) => {
@@ -435,74 +462,6 @@ export const POLICY_GROUPS = {
         ];
     },
 };
-
-function standardPolicyGroups(proxies, options = {}, { autoTest = true } = {}) {
-    const proxyNames = proxies.map((p) => p.tag || p.name);
-    const { regionSelectGroups, regionSupportGroups, regionNames } = _generateRegionGroups(
-        proxies,
-        options,
-        { autoTest }
-    );
-
-    return [
-        dnsProxyGroup(proxyNames, { autoTest }),
-        {
-            name: DEFAULT_SELECT_GROUP,
-            type: 'select',
-            proxies: [
-                ...(autoTest ? [AUTO_SELECT_GROUP, FALLBACK_GROUP] : []),
-                MANUAL_SELECT_GROUP,
-                ...regionNames,
-                'DIRECT',
-            ],
-        },
-        ...(autoTest
-            ? [
-                  { name: AUTO_SELECT_GROUP, type: 'url-test', proxies: proxyNames },
-                  { name: FALLBACK_GROUP, type: 'fallback', proxies: proxyNames },
-              ]
-            : []),
-        { name: MANUAL_SELECT_GROUP, type: 'select', proxies: proxyNames },
-        ...regionSelectGroups,
-        ...aiPolicyGroups(proxyNames, regionNames, { autoTest }),
-        { name: '🎬 视频广告', type: 'select', proxies: ['REJECT', 'DIRECT'] },
-        {
-            name: '🎥 流媒体',
-            type: 'select',
-            proxies: [
-                '🇸🇬 狮城节点',
-                '🇭🇰 香港节点',
-                '🇹🇼 台湾节点',
-                '🇯🇵 日本节点',
-                ...(autoTest ? [AUTO_SELECT_GROUP] : []),
-                MANUAL_SELECT_GROUP,
-                'DIRECT',
-            ],
-        },
-        {
-            name: '🍎 Apple',
-            type: 'select',
-            proxies: ['DIRECT', ...(autoTest ? [AUTO_SELECT_GROUP] : []), MANUAL_SELECT_GROUP],
-        },
-        {
-            name: 'Ⓜ️ Microsoft',
-            type: 'select',
-            proxies: ['DIRECT', ...(autoTest ? [AUTO_SELECT_GROUP] : []), MANUAL_SELECT_GROUP],
-        },
-        {
-            name: '📲 Telegram',
-            type: 'select',
-            proxies: [
-                ...(autoTest ? [AUTO_SELECT_GROUP] : []),
-                '🇸🇬 狮城节点',
-                '🇭🇰 香港节点',
-                MANUAL_SELECT_GROUP,
-                'DIRECT',
-            ],
-        },
-        ...regionSupportGroups,
-    ];
-}
 
 /**
  * 远程规则源配置 (对齐各平台最高性能格式)
@@ -669,21 +628,6 @@ export const REMOTE_SOURCES = {
 /**
  * 分流规则集 (通过 RULE-SET 引用远程源)
  */
-const STANDARD_RULES = [
-    'RULE-SET,ADS,🎬 视频广告',
-    ...AI_DOMAIN_RULE_LINES,
-    'RULE-SET,AI,🤖 智能 AI',
-    'RULE-SET,STREAM,🎥 流媒体',
-    'RULE-SET,APPLE,🍎 Apple',
-    'RULE-SET,MICROSOFT,Ⓜ️ Microsoft',
-    `DOMAIN-SUFFIX,google.com,${DEFAULT_SELECT_GROUP}`,
-    `DOMAIN-SUFFIX,github.com,${DEFAULT_SELECT_GROUP}`,
-    'RULE-SET,CN_DOMAIN,DIRECT',
-    'DOMAIN-SUFFIX,cn,DIRECT',
-    'GEOIP,CN,DIRECT',
-    `MATCH,${DEFAULT_SELECT_GROUP}`,
-];
-
 export const RULE_SETS = {
     BASE: [
         ...AI_DOMAIN_RULE_LINES,
@@ -696,8 +640,20 @@ export const RULE_SETS = {
         'GEOIP,CN,DIRECT',
         `MATCH,${DEFAULT_SELECT_GROUP}`,
     ],
-    STD: STANDARD_RULES,
-    STD_NO_AUTO: STANDARD_RULES,
+    STD: [
+        'RULE-SET,ADS,🎬 视频广告',
+        ...AI_DOMAIN_RULE_LINES,
+        'RULE-SET,AI,🤖 智能 AI',
+        'RULE-SET,STREAM,🎥 流媒体',
+        'RULE-SET,APPLE,🍎 Apple',
+        'RULE-SET,MICROSOFT,Ⓜ️ Microsoft',
+        `DOMAIN-SUFFIX,google.com,${DEFAULT_SELECT_GROUP}`,
+        `DOMAIN-SUFFIX,github.com,${DEFAULT_SELECT_GROUP}`,
+        'RULE-SET,CN_DOMAIN,DIRECT',
+        'DOMAIN-SUFFIX,cn,DIRECT',
+        'GEOIP,CN,DIRECT',
+        `MATCH,${DEFAULT_SELECT_GROUP}`,
+    ],
     FULL: [
         'RULE-SET,ADS,🎬 视频广告',
         'RULE-SET,SOCIAL,📲 Telegram',

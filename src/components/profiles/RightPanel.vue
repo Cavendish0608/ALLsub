@@ -2,10 +2,7 @@
     import { ref, computed } from 'vue';
     import { useUIStore } from '../../stores/ui.js';
     import { useI18n } from '../../i18n/index.js';
-    import {
-        getProfileShareIdentifier,
-        resolveProfilePublicOrigin,
-    } from '../../utils/profile-link.js';
+    import { getProfileShareIdentifier } from '../../utils/profile-link.js';
     import CopyButton from '../ui/CopyButton.vue';
 
     const props = defineProps({
@@ -108,11 +105,7 @@
             return t('dashboard.linkCard.configureTokenFirst', { name: requiredToken.value.name });
         }
 
-        const origin = resolveProfilePublicOrigin(
-            window.location.origin,
-            props.config?.publicDomain
-        );
-        if (!origin) return t('dashboard.linkCard.publicDomainInvalid');
+        const origin = window.location.origin;
         const token = requiredToken.value.value;
         let baseUrl =
             selectedId.value === 'default'
